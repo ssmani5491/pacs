@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
+import { api } from '../lib/api';
 import { NotificationBell } from './NotificationBell';
 import { ChangePasswordModal } from './ChangePasswordModal';
 
@@ -167,6 +168,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
   // load starts with the drawer closed.
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [changePwOpen, setChangePwOpen] = useState(false);
+  const [version, setVersion] = useState<{ version: string; gitBranch: string; gitSha: string; buildDate: string; devBuild: boolean } | null>(null);
+
+  useEffect(() => {
+    api.get('/system/version').then(setVersion).catch(() => {});
+  }, []);
 
   const toggleTheme = () => {
     const t = theme === 'light' ? 'dark' : 'light';
@@ -211,6 +217,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
           {!collapsed && <small>Enterprise Edition</small>}
         </div>
         <NavLinks collapsed={collapsed} />
+        {!collapsed && version && (
+          <div className="sidebar-footer">
+            <small className="muted">
+              {version.devBuild ? 'dev build' : `v${version.version} · ${version.gitSha}`}
+            </small>
+          </div>
+        )}
         <button
           className="sidebar-collapse-btn"
           onClick={toggleCollapsed}

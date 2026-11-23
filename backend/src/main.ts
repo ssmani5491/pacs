@@ -3,6 +3,7 @@ import { ValidationPipe, Logger } from '@nestjs/common';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
+import { VERSION_INFO } from './health/health.controller';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -42,6 +43,8 @@ async function bootstrap() {
 
   const port = Number(process.env.BACKEND_PORT ?? 3000);
   await app.listen(port, '0.0.0.0');
+  const v = VERSION_INFO;
   new Logger('Bootstrap').log(`RIS+PACS backend listening on :${port}/api`);
+  new Logger('Bootstrap').log(`RIS-PACS ${v.version} (${v.gitBranch}@${v.gitSha}, built ${v.buildDate})`);
 }
 bootstrap();

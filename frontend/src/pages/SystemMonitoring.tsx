@@ -10,6 +10,11 @@ export function SystemMonitoring() {
   const [backups, setBackups] = useState<any[]>([]);
   const [err, setErr] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [version, setVersion] = useState<{ version: string; gitBranch: string; gitSha: string; buildDate: string; devBuild: boolean } | null>(null);
+
+  useEffect(() => {
+    api.get('/system/version').then(setVersion).catch(() => {});
+  }, []);
 
   const load = useCallback(async (fresh = false) => {
     setRefreshing(true); setErr('');
@@ -54,6 +59,13 @@ export function SystemMonitoring() {
   return (
     <div>
       <div className="page-head"><h1>System Monitoring</h1>
+        {version && (
+          <small className="muted">
+            {version.devBuild
+              ? 'dev build'
+              : `v${version.version} · ${version.gitBranch}@${version.gitSha} · built ${version.buildDate}`}
+          </small>
+        )}
         <button className="btn sm" disabled={refreshing} onClick={() => load(true)}>{refreshing ? 'Checking…' : 'Run health check'}</button>
       </div>
       {err && <div className="error">{err}</div>}

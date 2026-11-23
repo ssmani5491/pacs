@@ -74,6 +74,8 @@ a { color: var(--primary); text-decoration: none; }
 .nav a.active, .nav a:hover { background: var(--panel-2); color: var(--primary); }
 .nav-icon { flex: none; font-size: 15px; line-height: 1; }
 .nav-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-footer { padding: 8px 18px; border-top: 1px solid var(--border); }
+.sidebar-footer small { font-size: 11px; }
 
 /* ---- Phase 8A: sidebar collapse (desktop icon-only) + mobile drawer -------
  * Root-cause fix for the Phase 7 audit finding: .app's sidebar column was a

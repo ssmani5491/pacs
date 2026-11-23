@@ -15,8 +15,17 @@ IMAGE="ourcompany/rispacs:${VERSION}"
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SELF_DIR}/../.." && pwd)"
 
+GIT_SHA="$(git -C "${REPO_ROOT}" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+GIT_BRANCH="$(git -C "${REPO_ROOT}" rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)"
+BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
 echo "== Building ${IMAGE} =="
-docker build -f "${REPO_ROOT}/Dockerfile.allinone" -t "${IMAGE}" -t "ourcompany/rispacs:latest" "${REPO_ROOT}"
+docker build -f "${REPO_ROOT}/Dockerfile.allinone" -t "${IMAGE}" -t "ourcompany/rispacs:latest" \
+  --build-arg GIT_SHA="${GIT_SHA}" \
+  --build-arg GIT_BRANCH="${GIT_BRANCH}" \
+  --build-arg APP_VERSION="${VERSION}" \
+  --build-arg BUILD_DATE="${BUILD_DATE}" \
+  "${REPO_ROOT}"
 
 echo "== Image size =="
 docker images "${IMAGE}" --format "table {{.Repository}}:{{.Tag}}\t{{.Size}}"

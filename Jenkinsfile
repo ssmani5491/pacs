@@ -59,6 +59,18 @@ pipeline {
           env.BRANCH_NAME = rawBranch.replaceFirst(/^origin1?\//, '')
           echo "Active git branch: ${env.BRANCH_NAME} (raw: ${rawBranch})"
 
+          env.GIT_SHORT = env.GIT_COMMIT.take(7)
+          env.GIT_SUBJECT = sh(returnStdout: true, script: 'git log -1 --pretty=%s').trim()
+          env.GIT_AUTHOR  = sh(returnStdout: true, script: 'git log -1 --pretty=%an').trim()
+
+          echo "=== git status --short ==="
+          sh 'git status --short || true'
+          echo "=== git log -1 --stat ==="
+          sh 'git log -1 --stat || true'
+
+          currentBuild.displayName = "#${env.BUILD_NUMBER} ${env.BRANCH_NAME} ${env.GIT_SHORT}"
+          currentBuild.description = "${env.GIT_SUBJECT} — ${env.GIT_AUTHOR}"
+
           // Safety: never build if secrets / patient data are tracked in git
           def leaked = sh(returnStdout: true, script: '''
             git ls-files | grep -E -i '(^|/)\\.env$|db_password\\.txt$|rispacs\\.ini$|\\.dcm$|(^|/)(data|test-data|demo-data|backups)/|\\.dump$|\\.sql\\.gz$' || true
@@ -226,10 +238,16 @@ pipeline {
             echo "Docker daemon OK."
           '''
 
+          env.BUILD_DATE_UTC = sh(returnStdout: true, script: "date -u +%Y-%m-%dT%H:%M:%SZ").trim()
+
           // No --no-cache: the OHIF + frontend builds are slow; BuildKit cache keeps CI fast.
           // --pull keeps base images (orthancteam/orthanc, node) up to date with security fixes.
           sh """
             docker build --pull -f ${env.DOCKERFILE} -t ${env.IMAGE}:${env.PRIMARY_TAG} \
+              --build-arg GIT_SHA=${env.GIT_SHORT} \
+              --build-arg GIT_BRANCH=${env.BRANCH_NAME} \
+              --build-arg APP_VERSION=${env.VERSION_LABEL} \
+              --build-arg BUILD_DATE=${env.BUILD_DATE_UTC} \
               --label org.opencontainers.image.source=https://github.com/${env.GH_OWNER}/${env.RAW_REPO} \
               --label org.opencontainers.image.version=${env.VERSION_LABEL} \
               --label org.opencontainers.image.revision=${env.GIT_COMMIT} \
@@ -244,6 +262,8 @@ pipeline {
               sh "docker tag ${env.IMAGE}:${env.PRIMARY_TAG} ${env.IMAGE}:${tag}"
             }
           }
+
+          currentBuild.description = "${currentBuild.description} · ${env.VERSION_LABEL} · ${env.IMAGE}:${shortSha}"
         }
       }
     }

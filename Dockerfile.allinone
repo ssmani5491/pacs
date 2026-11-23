@@ -70,6 +70,10 @@ RUN npm run build
 FROM orthancteam/orthanc:${ORTHANC_TAG} AS final
 ARG PG_MAJOR
 ARG NODE_VERSION
+ARG GIT_SHA=unknown
+ARG GIT_BRANCH=unknown
+ARG APP_VERSION=unknown
+ARG BUILD_DATE=unknown
 
 # --- Node.js runtime (same major version as the dev backend image) ---------
 COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node
@@ -114,6 +118,12 @@ COPY --from=backend-build /app/src ./src
 COPY backend/docker-entrypoint.sh ./docker-entrypoint.sh
 RUN chmod +x ./docker-entrypoint.sh
 
+# version.json: read by GET /api/system/version and logged once at backend
+# boot (see main.ts). Build args default to "unknown" for local `docker build`
+# runs that don't pass them.
+RUN printf '{"version":"%s","gitSha":"%s","gitBranch":"%s","buildDate":"%s"}\n' \
+      "${APP_VERSION}" "${GIT_SHA}" "${GIT_BRANCH}" "${BUILD_DATE}" > ./version.json
+
 # --- static frontend + OHIF --------------------------------------------------
 RUN mkdir -p /opt/www/frontend /opt/www/viewer
 COPY --from=frontend-build /app/dist /opt/www/frontend
@@ -135,6 +145,11 @@ RUN chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/wait-for-postgres.sh /u
 # /etc/orthanc/orthanc.json is removed so stray values from the base image
 # never compete with the ORTHANC__* env vars our entrypoint.sh sets.
 RUN rm -f /etc/orthanc/orthanc.json 2>/dev/null || true
+
+LABEL org.opencontainers.image.version="${APP_VERSION}" \
+      org.opencontainers.image.revision="${GIT_SHA}" \
+      ci.branch="${GIT_BRANCH}" \
+      ci.build-date="${BUILD_DATE}"
 
 EXPOSE 80 4242 4243
 

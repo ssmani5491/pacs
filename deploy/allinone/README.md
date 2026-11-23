@@ -202,6 +202,30 @@ In short: **work on `dev` → Jenkins builds a dev/RC image → merge `dev` into
 `main` only for a release → Jenkins creates `vX.Y.Z` and the production
 image.**
 
+### Identifying a build: commit SHA vs. release tag
+
+Every image build — on `dev` or `main` — is stamped with the exact git commit
+it came from (`GIT_SHA`/`GIT_BRANCH` build args, baked into `/opt/backend/version.json`
+and the image's OCI labels). **Git tags stay release-only**: only a build on
+`main` creates a `vX.Y.Z` tag, never a per-commit tag on `dev`. So a `dev`
+build is always identified by its commit SHA (e.g. `dev,v1.0.2-rc.47,a1b2c3d`);
+only a `main` build additionally carries a real release tag.
+
+To check what a running container actually is:
+
+- **UI**: the sidebar footer shows `v<version> · <sha>`; the System
+  Monitoring page header shows the full detail (version, branch, sha, build
+  date).
+- **API**: `GET /api/system/version` (any logged-in user) returns the same
+  `version.json` contents.
+- **Image labels**: `docker inspect --format '{{json .Config.Labels}}' <image>`
+  — look for `org.opencontainers.image.version`, `org.opencontainers.image.revision`
+  (the full git SHA), and `ci.branch`.
+
+The dev `docker-compose.yml` stack (run from source, no image build) has no
+`version.json` — it reports `devBuild: true` and the UI shows "dev build"
+instead of a version string.
+
 ## Migrating from the developer docker-compose.yml stack
 
 If you (or your vendor) previously ran this system via the project's root

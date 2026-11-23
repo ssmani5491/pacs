@@ -51,3 +51,5 @@ dist/
 # manual re-runs of it) — generated CI-only secrets, never committed
 /ci-smoke/
 /ci-smoke-manual/
+/version-smoke/
+/version-smoke2/
