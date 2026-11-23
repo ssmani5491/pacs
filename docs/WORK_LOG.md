@@ -811,3 +811,42 @@ None — this was a git push only, no new file changes.
 
 **6. Next step**
 `origin/main` and `origin/dev` are in sync. Awaiting the user's next instruction — e.g., whether to let Jenkins's next poll pick up `main` and cut `v1.0.2`, or do anything else first.
+
+## 2026-11-23 10:28 IST — Added git commit SHA / build version info to Jenkins, image, API, and UI (dev only)
+
+📝 Work Notes
+
+**1. What I did**
+Added end-to-end build identification so any running container, image, or Jenkins build can be traced back to the exact git commit it came from, independent of release tags (which stay release-only, created only on `main`):
+- `Jenkinsfile` Checkout stage: `env.GIT_SHORT`/`GIT_SUBJECT`/`GIT_AUTHOR`, prints `git status --short` and `git log -1 --stat` to the console, sets `currentBuild.displayName`/`description` from them.
+- `Jenkinsfile` Docker Build stage: passes `GIT_SHA`/`GIT_BRANCH`/`APP_VERSION`/`BUILD_DATE` as Docker build args, appends `<version label> · <image>:<shortSha>` to the build description. Existing tag scheme (prod/latest/vX.Y.Z/sha on main, dev/rc/sha on dev) unchanged; git tags remain release-only.
+- `Dockerfile.allinone`: new build args `GIT_SHA`/`GIT_BRANCH`/`APP_VERSION`/`BUILD_DATE` (default `unknown`), baked into `/opt/backend/version.json` and added as OCI image labels.
+- Backend: `GET /api/system/version` (behind the normal `JwtAuthGuard` — any logged-in user, no `@Public`) serves `version.json`; falls back to `{..., devBuild: true}` when the file is absent (the source-run dev compose stack has no `version.json`), so the frontend shows "dev build" instead of erroring. One-line startup log: `RIS-PACS <version> (<branch>@<sha>, built <date>)`.
+- Frontend: sidebar footer shows `v<version> · <sha>` (or "dev build"); System Monitoring page header shows the full detail (version, branch, sha, build date).
+- `deploy/allinone/build-release.sh`: passes the same git-derived build args (`git rev-parse --short HEAD` / `--abbrev-ref HEAD`) so local releases also report correct info.
+- `deploy/allinone/README.md`: new "Identifying a build: commit SHA vs. release tag" section documenting the SHA-vs-tag distinction and the three ways to check a running build's identity (UI, API, `docker inspect` labels).
+- `.gitignore`: added `/version-smoke/` and `/version-smoke2/` (throwaway local test workspaces used below, same pattern as the existing `/ci-smoke/` entries).
+
+**2. Files changed**
+`Jenkinsfile`, `Dockerfile.allinone`, `backend/src/health/health.controller.ts`, `backend/src/main.ts`, `frontend/src/components/Layout.tsx`, `frontend/src/pages/SystemMonitoring.tsx`, `frontend/src/styles.css`, `deploy/allinone/build-release.sh`, `deploy/allinone/README.md`, `.gitignore`.
+
+**3. Important/risky changes**
+- Found and fixed a real bug during local verification: `version.json` is written to `/opt/backend/version.json`, but the compiled controller runs from `/opt/backend/dist/src/health/health.controller.js` (tsc mirrors `src/` under `dist/`, confirmed via `tsconfig.json`'s `outDir: ./dist` with no `rootDir` override) — one directory level deeper than first assumed. The initial `join(__dirname, '..', '..', 'version.json')` silently resolved to a nonexistent path and always fell through to the `devBuild:true` fallback, even in the real image. Fixed to `'..', '..', '..'` and reconfirmed with a second build.
+- `GET /api/system/version` is intentionally **not** `@Public()` — same `JwtAuthGuard` as every other non-public route — confirmed via a real login flow in the smoke test (401 unauthenticated, 200 with a real JWT obtained from `/api/auth/login`).
+- No existing user's password was touched: the smoke test's `admin` account is a brand-new row seeded into a fresh, throwaway container's own fresh Postgres database (isolated project name, isolated network), with a freshly random (not reused, not hardcoded) `SEED_ADMIN_PASSWORD` satisfying the seed script's own strength check — this does not touch the real `pacs_test_credentials.local`-tracked account or any other existing user, per the standing CLAUDE.md rule.
+- The running dev `pacs-replica-*` compose stack was left completely untouched (not restarted, not rebuilt) — it's still running the pre-change image, so its "dev build" fallback behavior was confirmed by reading `backend/Dockerfile` (confirms no `version.json` is ever created there, so the `ENOENT` fallback path is the only path it can take) rather than by observing it live, to avoid disturbing the user's running stack/data.
+
+**4. Commands run + pass/fail**
+- `docker run ... node:24-slim sh -c "npm ci && npx prisma generate && npx tsc --noEmit && npx jest --ci"` (real Jenkinsfile Backend Tests command): **PASS** — 11 suites, 48/48 tests, `tsc --noEmit` clean.
+- Local isolated smoke test (isolated project name/network, built `rispacs:version-test` with real `--build-arg GIT_SHA/GIT_BRANCH/APP_VERSION/BUILD_DATE`):
+  - `docker inspect -f '{{json .Config.Labels}}'`: labels present and correct (`ci.branch`, `ci.build-date`, `org.opencontainers.image.revision`, `org.opencontainers.image.version`).
+  - Unauthenticated `GET /api/system/version`: **401** (confirmed auth-gated).
+  - `POST /api/auth/login` with the freshly seeded admin → real JWT → authenticated `GET /api/system/version`: **PASS**, `gitSha` in the response matched `git rev-parse --short HEAD` (`da73408`) exactly, after the path-depth fix above.
+  - Backend startup log line (`/data/logs/backend.log` inside the container — supervisord routes each service's stdout to its own file, so `docker logs` alone doesn't show it): confirmed present, exact format `RIS-PACS v0.0.0-test (dev@da73408, built 2026-11-23T04:50:08Z)`.
+  - Cleanup: all throwaway containers, network, and local `version-smoke*/` directories removed; dev `pacs-replica-*` stack and its data untouched throughout.
+
+**5. Not done yet / open questions**
+- Not merged to `main` — per instruction, committed and pushed to `dev` only (`2ef71a9`). `main` remains at `da73408`, unchanged.
+
+**6. Next step**
+Ready to merge to `main` whenever the user gives the go-ahead — a normal fast-forward/merge (no force-push), same as previous release syncs in this log. Will wait for explicit approval before touching `main`, per the standing instruction.
